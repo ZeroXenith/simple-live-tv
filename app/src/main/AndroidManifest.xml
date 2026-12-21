@@ -50,6 +50,8 @@
             <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.ACTION_PANEL_ON" />
+                <action android:name="com.hisense.wow_wakeup.start" />
             </intent-filter>
         </receiver>
 

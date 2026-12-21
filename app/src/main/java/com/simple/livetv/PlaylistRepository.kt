@@ -23,13 +23,13 @@ class PlaylistRepository(private val context: Context) {
 
     companion object {
         private const val TAG = "SimpleTV.Repo"
-        private const val CACHE_FILE = "channels_cache_v10.json"
+        private const val CACHE_FILE = "channels_cache_v11.json"
         private const val PREF_NAME = "simple_tv_prefs"
         private const val KEY_PRESET_ID = "source_preset_id"
         private const val KEY_CUSTOM_URL = "custom_source_url"
-        private const val KEY_HOST_SCORES = "host_health_scores_v10"
-        private const val KEY_CACHED_REMOTE_SOURCES = "cached_remote_sources_v10"
-        private const val KEY_LAST_PROBE_MS = "last_probe_ms_v10"
+        private const val KEY_HOST_SCORES = "host_health_scores_v11"
+        private const val KEY_CACHED_REMOTE_SOURCES = "cached_remote_sources_v11"
+        private const val KEY_LAST_PROBE_MS = "last_probe_ms_v11"
         private const val PROBE_COOLDOWN_MS = 12L * 3600L * 1000L
         private const val EXTERNAL_OVERRIDE_PATH = "/sdcard/livetv_url.txt"
         private const val MAX_STORED_HOSTS = 120
@@ -160,11 +160,9 @@ class PlaylistRepository(private val context: Context) {
 
     fun sortUrlsByHealth(urls: List<String>): List<String> {
         if (urls.size <= 1 || hostScore.isEmpty()) return urls
-        val sorted = urls.sortedByDescending { hostScore[PlaylistParser.extractHost(it)] ?: 0 }
-        // Exclude confirmed-dead hosts (score <= -20) whenever healthy/untested candidates exist,
-        // so zapping never wastes 30+ seconds iterating through dead servers!
-        val healthy = sorted.filter { (hostScore[PlaylistParser.extractHost(it)] ?: 0) > -20 }
-        return if (healthy.isNotEmpty()) healthy else sorted.take(4)
+        // Always rank highest-scoring live hosts first, but NEVER discard backup lines:
+        // shared IPTV hotel/carrier IPs often serve dead IDs for one channel and healthy live streams for another!
+        return urls.sortedByDescending { hostScore[PlaylistParser.extractHost(it)] ?: 0 }
     }
 
     fun getSelectedPresetId(): String = prefs.getString(KEY_PRESET_ID, "auto_merged") ?: "auto_merged"
@@ -430,8 +428,10 @@ class PlaylistRepository(private val context: Context) {
                             val kind = if (isRawTs) "RAW_TS" else "HLS"
                             Log.i(TAG, "PROBE ALIVE [$kind] host=$host sustained=${kbps}KB/s official=$isOfficialCdn score=$bonus")
                         } else {
+                            // Gentle demotion only: a single channel ID failing on a shared carrier IP
+                            // must never blacklist healthy channels hosted on that same IP!
                             val prev = hostScore[host] ?: 0
-                            hostScore[host] = if (prev <= 0) -30 else (prev - 18).coerceAtLeast(-30)
+                            hostScore[host] = (prev - 8).coerceAtLeast(-16)
                         }
                     }
                 }

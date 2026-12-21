@@ -170,7 +170,8 @@ object PlaylistParser {
         "sagrad.org",
         "58.56.162.102",
         "27.129.145.110",
-        "118.122.144.115"
+        "118.122.144.115",
+        "tvbox6.icu"
     )
 
     // Verified official CN broadcast CDNs, CERNET IPv6 & sustained high-speed carrier servers

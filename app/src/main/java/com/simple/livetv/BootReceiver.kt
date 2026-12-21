@@ -11,24 +11,25 @@ class BootReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "SimpleTV.Boot"
+        const val ACTION_HISENSE_PANEL_ON = "android.intent.action.ACTION_PANEL_ON"
+        const val ACTION_HISENSE_WOW_WAKEUP = "com.hisense.wow_wakeup.start"
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        Log.i(TAG, "Received boot broadcast: $action")
+        Log.i(TAG, "Received boot/wake broadcast: $action")
+        val appCtx = context.applicationContext
         if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_LOCKED_BOOT_COMPLETED) {
-            val appCtx = context.applicationContext
-            launchMain(appCtx, "immediate")
+            launchMain(appCtx, "boot_immediate")
 
-            // Stock Aurora Launcher often finishes loading 5-12s after BOOT_COMPLETED and steals focus.
-            // Keep receiver alive briefly via goAsync() and re-bring SimpleTV to front cleanly.
+            // Stock launchers often finish loading 5-18s after BOOT_COMPLETED and steal focus.
             val pending = goAsync()
             val handler = Handler(Looper.getMainLooper())
-            val delays = longArrayOf(3500L, 7500L)
+            val delays = longArrayOf(3500L, 8500L)
             delays.forEachIndexed { idx, delayMs ->
                 handler.postDelayed({
-                    if (!TvHomeGuardService.isMainForeground) {
-                        launchMain(appCtx, "delayed_${delayMs}ms")
+                    if (!TvHomeGuardService.isMainForeground && !TvHomeGuardService.pausedUntilReboot) {
+                        launchMain(appCtx, "boot_delayed_${delayMs}ms")
                     }
                     if (idx == delays.lastIndex) {
                         try {
@@ -38,6 +39,9 @@ class BootReceiver : BroadcastReceiver() {
                     }
                 }, delayMs)
             }
+        } else if (action == ACTION_HISENSE_PANEL_ON || action == ACTION_HISENSE_WOW_WAKEUP) {
+            // Hisense VIDAA STR standby wake: does NOT emit BOOT_COMPLETED, emits ACTION_PANEL_ON instead!
+            BootWatchService.triggerStandbyWakeLaunch(appCtx, "receiver_$action")
         }
     }
 

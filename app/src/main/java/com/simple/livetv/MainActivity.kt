@@ -116,6 +116,7 @@ class MainActivity : AppCompatActivity() {
     private val groupNames = listOf("全部", "央视", "卫视", "动画")
     private var selectedGroupIdx = 0
     private var displayedChannels: List<Channel> = emptyList()
+    private var inCartoonMode = false
 
     // Direct digit tuning
     private val digitBuffer = StringBuilder()
@@ -180,8 +181,12 @@ class MainActivity : AppCompatActivity() {
         digitBuffer.clear()
         tvDigitInput.visibility = View.GONE
         val num = raw.toIntOrNull() ?: return@Runnable
-        if (num in 1..channels.size) {
-            switchToChannel(num - 1, immediate = true)
+        val mainstream = channels.filter { it.group != "动画" }
+        val picked = mainstream.getOrNull(num - 1) ?: channels.getOrNull(num - 1) ?: return@Runnable
+        val globalIdx = channels.indexOfFirst { it.name == picked.name }
+        if (globalIdx >= 0) {
+            inCartoonMode = false
+            switchToChannel(globalIdx, immediate = true)
         }
     }
 
@@ -638,6 +643,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (!preserveCurrent || !hasRenderedFrame || forceRestart) {
+            if (!preserveCurrent) {
+                inCartoonMode = (channels.getOrNull(targetIdx)?.group == "动画")
+            }
             switchToChannel(targetIdx, immediate = true)
         } else {
             currentChannelIndex = targetIdx
@@ -654,9 +662,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun stepChannelInPool(delta: Int) {
         if (channels.isEmpty()) return
-        val cur = channels.getOrNull(currentChannelIndex) ?: return
-        // Keep elderly mainstream zapping (全部: 央视+卫视) strictly separated from standalone 动画 group!
-        val poolIndices = if (cur.group == "动画") {
+        // Use explicit inCartoonMode so even CCTV-14 少儿 stays inside 动画 pool when opened from 动画 tab,
+        // and stays inside 央视/全部 pool when Grandpa zaps normally!
+        val poolIndices = if (inCartoonMode) {
             channels.indices.filter { channels[it].group == "动画" || channels[it].name == "CCTV-14 少儿" }
         } else {
             channels.indices.filter { channels[it].group != "动画" }
@@ -777,7 +785,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun showOsd() {
         val ch = channels.getOrNull(currentChannelIndex) ?: return
-        tvOsdNumber.text = String.format("%02d", currentChannelIndex + 1)
+        val displayNum = if (inCartoonMode) {
+            val cartoonPool = channels.filter { it.group == "动画" || it.name == "CCTV-14 少儿" }
+            (cartoonPool.indexOfFirst { it.name == ch.name } + 1).coerceAtLeast(1)
+        } else {
+            currentChannelIndex + 1
+        }
+        tvOsdNumber.text = String.format("%02d", displayNum)
         tvOsdName.text = ch.name
         updateOsdMeta()
         layoutOsd.visibility = View.VISIBLE
@@ -788,7 +802,8 @@ class MainActivity : AppCompatActivity() {
     private fun updateOsdMeta() {
         val ch = channels.getOrNull(currentChannelIndex) ?: return
         val resTag = if (currentResolution.isNotEmpty()) " · $currentResolution" else ""
-        tvOsdMeta.text = "${ch.group} · 线路 ${currentUrlIndex + 1}/${currentOrderedUrls.size.coerceAtLeast(1)}$resTag"
+        val grpLabel = if (inCartoonMode) "动画" else ch.group
+        tvOsdMeta.text = "$grpLabel · 线路 ${currentUrlIndex + 1}/${currentOrderedUrls.size.coerceAtLeast(1)}$resTag"
     }
 
     // ==================== CHANNEL DRAWER ====================
@@ -822,6 +837,7 @@ class MainActivity : AppCompatActivity() {
         lvChannels.setOnItemClickListener { _, _, pos, _ ->
             val picked = displayedChannels.getOrNull(pos) ?: return@setOnItemClickListener
             val globalIdx = channels.indexOfFirst { it.name == picked.name }
+            inCartoonMode = (groupNames.getOrNull(selectedGroupIdx) == "动画")
             closeDrawer()
             if (globalIdx >= 0) {
                 switchToChannel(globalIdx, immediate = true)
@@ -836,8 +852,7 @@ class MainActivity : AppCompatActivity() {
         }
         layoutOsd.visibility = View.GONE
         layoutDrawer.visibility = View.VISIBLE
-        val curGrp = channels.getOrNull(currentChannelIndex)?.group
-        if (curGrp == "动画") {
+        if (inCartoonMode) {
             selectedGroupIdx = groupNames.indexOf("动画").coerceAtLeast(0)
         } else if (groupNames.getOrNull(selectedGroupIdx) == "动画") {
             selectedGroupIdx = 0
